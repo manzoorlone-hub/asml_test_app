@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "84731527192",
+    "project_id": "asml-b6b88",
+    "storage_bucket": "asml-b6b88.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:84731527192:android:eb0d80519711a0926c836d",
+        "android_client_info": {
+          "package_name": "com.aistudio.asmltest.kxzqmp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqukWyJnwsGPxZViho-BfhvtlKmst44rM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

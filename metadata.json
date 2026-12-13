@@ -1,0 +1,6 @@
+{
+  "name": "asml_test",
+  "description": "ASML Diagnostic Centre app for home blood & lab sample collection, test booking, live sample tracking, admin approval, and downloadable PDF diagnostic reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

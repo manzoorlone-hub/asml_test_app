@@ -1,0 +1,249 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isOwner() {
+      return isAdmin() &&
+             get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isOwner == true;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.address is string && data.address.size() <= 250 &&
+             data.age is string && data.age.size() <= 5 &&
+             data.gender in ['Male', 'Female', 'Other'] &&
+             (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 500));
+    }
+
+    function isValidBranding(data) {
+      return data.centerName is string && data.centerName.size() >= 2 && data.centerName.size() <= 80 &&
+             data.tagline is string && data.tagline.size() >= 2 && data.tagline.size() <= 120 &&
+             data.presetLogoIndex is int && data.presetLogoIndex >= 0 && data.presetLogoIndex <= 3 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             (!('customLogoUri' in data) || (data.customLogoUri is string && data.customLogoUri.size() <= 500));
+    }
+
+    function isValidAdminMarker(data) {
+      return data.enabled is bool && data.enabled == true &&
+             data.isOwner is bool &&
+             data.role in ['OWNER', 'ADMIN'] &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidReportMap(report) {
+      return report is map &&
+             report.keys().hasAll(['reportId', 'uploadedAtText', 'pathologistName', 'clinicalNotes', 'results']) &&
+             report.keys().hasOnly(['reportId', 'uploadedAtText', 'pathologistName', 'clinicalNotes', 'attachedDocumentName', 'results']) &&
+             report.reportId is string && report.reportId.size() >= 3 && report.reportId.size() <= 40 &&
+             report.uploadedAtText is string && report.uploadedAtText.size() >= 3 && report.uploadedAtText.size() <= 40 &&
+             report.pathologistName is string && report.pathologistName.size() >= 2 && report.pathologistName.size() <= 80 &&
+             report.clinicalNotes is string && report.clinicalNotes.size() >= 1 && report.clinicalNotes.size() <= 600 &&
+             (!('attachedDocumentName' in report) || (report.attachedDocumentName is string && report.attachedDocumentName.size() <= 120)) &&
+             report.results is list && report.results.size() >= 1 && report.results.size() <= 60;
+    }
+
+    function isValidBooking(data) {
+      return data.bookingCode is string && data.bookingCode.size() >= 3 && data.bookingCode.size() <= 32 &&
+             data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+             data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 80 &&
+             data.patientPhone is string && data.patientPhone.size() >= 5 && data.patientPhone.size() <= 30 &&
+             data.collectionAddress is string && data.collectionAddress.size() >= 5 && data.collectionAddress.size() <= 250 &&
+             data.prescribedByDoctor is string && data.prescribedByDoctor.size() >= 1 && data.prescribedByDoctor.size() <= 80 &&
+             data.preferredDate is string && data.preferredDate.size() >= 2 && data.preferredDate.size() <= 40 &&
+             data.preferredSlot is string && data.preferredSlot.size() >= 2 && data.preferredSlot.size() <= 50 &&
+             data.testIds is list && data.testIds.size() >= 1 && data.testIds.size() <= 25 && data.testIds[0] is string &&
+             data.testNames is list && data.testNames.size() >= 1 && data.testNames.size() <= 25 && data.testNames[0] is string &&
+             data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 100000 &&
+             data.status in [
+               'PENDING_APPROVAL',
+               'APPROVED',
+               'PHLEBOTOMIST_DISPATCHED',
+               'SAMPLE_COLLECTED',
+               'IN_LAB_TESTING',
+               'REPORT_READY',
+               'REJECTED'
+             ] &&
+             data.phlebotomistName is string && data.phlebotomistName.size() <= 80 &&
+             data.phlebotomistPhone is string && data.phlebotomistPhone.size() <= 30 &&
+             data.adminRemark is string && data.adminRemark.size() <= 300 &&
+             data.createdAtText is string && data.createdAtText.size() >= 1 && data.createdAtText.size() <= 40 &&
+             data.updatedAtText is string && data.updatedAtText.size() >= 1 && data.updatedAtText.size() <= 40 &&
+             (!('report' in data) || isValidReportMap(data.report));
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profiles (Owner/Admin can read all users; customers can only read/write their own)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'email', 'phone', 'address', 'age', 'gender', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'address', 'age', 'gender', 'avatarUri', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       (request.auth.uid == userId || isOwner()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'address', 'age', 'gender', 'avatarUri', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || (isOwner() && userId != request.auth.uid));
+    }
+
+    // 2. Owner & Admin Role Markers
+    // - First registered user atomically creates /app_settings/owner_claim + /admins/{uid} (isOwner: true) in one batch.
+    // - Once owner_claim exists, only the Owner can grant/revoke secondary Lab Admins.
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['enabled', 'isOwner', 'role', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['enabled', 'isOwner', 'role', 'grantedBy', 'createdAt']) &&
+                       isValidAdminMarker(incoming()) &&
+                       (
+                         // Branch A: First-user atomic Owner bootstrap
+                         (
+                           request.auth.uid == userId &&
+                           incoming().isOwner == true &&
+                           incoming().role == 'OWNER' &&
+                           incoming().grantedBy == request.auth.uid &&
+                           !exists(/databases/$(database)/documents/app_settings/owner_claim) &&
+                           existsAfter(/databases/$(database)/documents/app_settings/owner_claim) &&
+                           getAfter(/databases/$(database)/documents/app_settings/owner_claim).data.ownerUid == request.auth.uid
+                         ) ||
+                         // Branch B: Owner grants Admin role to another registered user
+                         (
+                           isOwner() &&
+                           incoming().isOwner == false &&
+                           incoming().role == 'ADMIN' &&
+                           incoming().grantedBy == request.auth.uid
+                         )
+                       );
+
+      allow update: if false;
+      allow delete: if isOwner() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // 3. App Settings: Shared Branding & Write-Once Owner Claim
+    match /app_settings/owner_claim {
+      allow get: if isSignedIn();
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       !exists(/databases/$(database)/documents/app_settings/owner_claim) &&
+                       incoming().keys().hasAll(['ownerUid', 'claimedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'claimedAt']) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().claimedAt is timestamp && incoming().claimedAt <= request.time &&
+                       existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+                       getAfter(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isOwner == true;
+
+      allow update, delete: if false;
+    }
+
+    match /app_settings/branding {
+      allow get: if isSignedIn();
+      allow list: if false;
+
+      allow create, update: if isSignedIn() &&
+                               isAdmin() &&
+                               incoming().keys().hasAll(['centerName', 'tagline', 'presetLogoIndex', 'updatedBy', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['centerName', 'tagline', 'presetLogoIndex', 'customLogoUri', 'updatedBy', 'updatedAt']) &&
+                               incoming().updatedBy == request.auth.uid &&
+                               incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                               isValidBranding(incoming());
+
+      allow delete: if false;
+    }
+
+    // 4. Diagnostic Bookings & Reports
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       incoming().customerId == request.auth.uid &&
+                       incoming().status == 'PENDING_APPROVAL' &&
+                       !('report' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'bookingCode', 'customerId', 'patientName', 'patientPhone',
+                         'collectionAddress', 'prescribedByDoctor', 'preferredDate', 'preferredSlot',
+                         'testIds', 'testNames', 'totalAmount', 'status',
+                         'phlebotomistName', 'phlebotomistPhone', 'adminRemark',
+                         'createdAtText', 'updatedAtText', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'bookingCode', 'customerId', 'patientName', 'patientPhone',
+                         'collectionAddress', 'prescribedByDoctor', 'preferredDate', 'preferredSlot',
+                         'testIds', 'testNames', 'totalAmount', 'status',
+                         'phlebotomistName', 'phlebotomistPhone', 'adminRemark',
+                         'createdAtText', 'updatedAtText', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidBooking(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       isValidBooking(incoming()) &&
+                       incoming().customerId == existing().customerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isAdmin() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'phlebotomistName', 'phlebotomistPhone',
+                         'adminRemark', 'updatedAtText', 'report', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(bookingId) && (
+        isAdmin() ||
+        (existing().customerId == request.auth.uid && existing().status == 'PENDING_APPROVAL')
+      );
+    }
+  }
+}

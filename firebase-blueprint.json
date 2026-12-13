@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Patient, Admin, or Owner profile stored under /users/{userId}. Role elevation is isolated in /admins/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "fullName": { "type": "string", "description": "Full display name (2-80 chars)." },
+        "email": { "type": "string", "description": "Registered email address." },
+        "phone": { "type": "string", "description": "Contact phone number for home phlebotomy." },
+        "address": { "type": "string", "description": "Home sample collection address." },
+        "age": { "type": "string", "description": "Patient age string." },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "avatarUri": { "type": "string", "description": "Optional profile avatar URI (omitted when null)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "fullName", "email", "phone", "address", "age", "gender", "createdAt", "updatedAt"]
+    },
+    "OwnerClaim": {
+      "title": "OwnerClaim",
+      "description": "Write-once singleton at /app_settings/owner_claim atomically claimed by the very first registered user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Firebase Auth UID of the first registered Owner." },
+        "claimedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["ownerUid", "claimedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Admin/Owner privilege document at /admins/{userId}. Created atomically with owner_claim for first user or by Owner for staff.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Marks account as active Admin/Owner." },
+        "isOwner": { "type": "boolean", "description": "True only for the primary Owner account." },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN"] },
+        "grantedBy": { "type": "string", "description": "UID of Owner who created the record." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["enabled", "isOwner", "role", "grantedBy", "createdAt"]
+    },
+    "CenterBrandingDoc": {
+      "title": "CenterBrandingDoc",
+      "description": "Shared ASML Diagnostic Centre logo and branding configuration at /app_settings/branding.",
+      "type": "object",
+      "properties": {
+        "centerName": { "type": "string", "description": "Diagnostic centre display title." },
+        "tagline": { "type": "string", "description": "Diagnostic centre subtitle." },
+        "presetLogoIndex": { "type": "integer", "description": "Preset emblem index (0-3)." },
+        "customLogoUri": { "type": "string", "description": "Optional custom logo URI (omitted when null)." },
+        "updatedBy": { "type": "string", "description": "Admin/Owner UID that last modified branding." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["centerName", "tagline", "presetLogoIndex", "updatedBy", "updatedAt"]
+    },
+    "TestBookingDoc": {
+      "title": "TestBookingDoc",
+      "description": "Home sample collection booking, tracking status, and published diagnostic report.",
+      "type": "object",
+      "properties": {
+        "bookingCode": { "type": "string", "description": "Human-readable booking reference e.g. ASML-1055." },
+        "customerId": { "type": "string", "description": "Firebase Auth UID of the patient who booked." },
+        "patientName": { "type": "string", "description": "Patient name for sample collection." },
+        "patientPhone": { "type": "string", "description": "Patient phone number." },
+        "collectionAddress": { "type": "string", "description": "Home address for phlebotomist visit." },
+        "prescribedByDoctor": { "type": "string", "description": "Prescribing physician or self-referral." },
+        "preferredDate": { "type": "string", "description": "Requested collection date." },
+        "preferredSlot": { "type": "string", "description": "Requested collection time window." },
+        "testIds": { "type": "array", "description": "Bounded list of selected DiagnosticCatalog IDs (1-25)." },
+        "testNames": { "type": "array", "description": "Bounded list of selected test titles (1-25)." },
+        "totalAmount": { "type": "integer", "description": "Total booking amount in USD." },
+        "status": {
+          "type": "string",
+          "enum": [
+            "PENDING_APPROVAL",
+            "APPROVED",
+            "PHLEBOTOMIST_DISPATCHED",
+            "SAMPLE_COLLECTED",
+            "IN_LAB_TESTING",
+            "REPORT_READY",
+            "REJECTED"
+          ]
+        },
+        "phlebotomistName": { "type": "string", "description": "Assigned phlebotomist name." },
+        "phlebotomistPhone": { "type": "string", "description": "Assigned phlebotomist phone." },
+        "adminRemark": { "type": "string", "description": "Latest lab admin status note." },
+        "createdAtText": { "type": "string", "description": "Formatted display timestamp." },
+        "updatedAtText": { "type": "string", "description": "Formatted display update timestamp." },
+        "report": { "type": "object", "description": "Optional structured lab report published by Admin." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "bookingCode",
+        "customerId",
+        "patientName",
+        "patientPhone",
+        "collectionAddress",
+        "prescribedByDoctor",
+        "preferredDate",
+        "preferredSlot",
+        "testIds",
+        "testNames",
+        "totalAmount",
+        "status",
+        "phlebotomistName",
+        "phlebotomistPhone",
+        "adminRemark",
+        "createdAtText",
+        "updatedAtText",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated per authenticated UID or Admin/Owner."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Owner and Admin role markers."
+    },
+    "/app_settings/{docId}": {
+      "schema": { "$ref": "#/entities/CenterBrandingDoc" },
+      "description": "Singleton settings documents: branding and owner_claim."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/TestBookingDoc" },
+      "description": "Patient sample collection bookings, admin status pipeline, and uploaded reports."
+    }
+  }
+}
